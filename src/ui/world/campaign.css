@@ -128,3 +128,6 @@
 .dl-tally div { padding: 8px 10px; background: var(--dl-ink-2); border-top: 2px solid var(--dl-line-hot); }
 .dl-tally b { display: block; font: 700 28px var(--dl-font-label); line-height: 1; }
 .dl-tally small { font: 700 11px var(--dl-font-label); letter-spacing: 0.14em; text-transform: uppercase; color: var(--dl-text-dim); }
+
+/* Phones: no long-press image callout or text selection while dragging the battlefield. */
+.dl-campaign__battle canvas { touch-action: none; -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }

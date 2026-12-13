@@ -12,7 +12,9 @@ import { Selection } from './selection';
 import { bindDragEvents } from './pointerInput';
 import { attachInput } from './input';
 import { createQuitDialog } from './quitDialog';
-import { fitCamera, clampCamera, clampZoom, duelCamera } from './camera';
+import { fitCamera, coverCamera, clampCamera, clampZoom, duelCamera } from './camera';
+import { CameraGesture } from './cameraGesture';
+import { NARROW_HUD_WIDTH } from './hudLayout';
 import type { Camera } from './camera';
 import { resolveBattleColors } from '../render/colorUi';
 import { DEFAULT_PLAYER_COLOR, DEFAULT_ENEMY_COLOR } from '../data/colors';
@@ -173,14 +175,20 @@ export const startBattleView: StartBattleView = async (root, opts) => {
 
     // Camera setup: fit the field between the HUD bands, then keep the vertical offset so the
     // field sits centered in the usable strip (not hidden behind the top bar).
-    let cam: Camera = fitCamera(camOpts());
+    // On a phone-width screen the field keeps its wide shape: fill the strip's height and pan.
+    const narrow = (): boolean => app.renderer.width < NARROW_HUD_WIDTH;
+    const framed = (opts: ReturnType<typeof camOpts>): Camera => narrow() ? coverCamera(opts) : fitCamera(opts);
+    let cam: Camera = framed(camOpts());
     let camYOffset = 0;
     let cameraViewportW = 0;
     let cameraViewportH = 0;
+    let userMovedCamera = false;
 
     function recomputeCamera(): void {
       const opts = camOpts();
-      cam = fitCamera(opts);
+      const fitted = framed(opts);
+      // Once the player has panned on a phone, a resize (toolbar, rotation) keeps where they were looking.
+      cam = userMovedCamera && narrow() ? clampCamera({ x: cam.x, y: fitted.y, zoom: fitted.zoom }, opts) : fitted;
       camYOffset = (TOP_BAND - bottomBandHeight()) / 2;
       cameraViewportW = app.renderer.width;
       cameraViewportH = app.renderer.height;
@@ -190,9 +198,16 @@ export const startBattleView: StartBattleView = async (root, opts) => {
     window.addEventListener('resize', onResize);
     cleanups.push(() => window.removeEventListener('resize', onResize));
 
-    let dragging = false;
-    let dragStart = { x: 0, y: 0, camX: 0, camY: 0 };
+    const gesture = new CameraGesture();
     const canvas = app.canvas;
+    // Touch drags pan the field instead of scrolling or zooming the page (the battle stylesheets
+    // also turn off the long-press callout on the canvas).
+    canvas.style.touchAction = 'none';
+    /** Pointer position inside the field strip between the HUD bands (the camera's viewport). */
+    function stripPoint(e: PointerEvent): { x: number; y: number } {
+      const r = canvas.getBoundingClientRect();
+      return { x: e.clientX - r.left, y: e.clientY - r.top - TOP_BAND };
+    }
 
     function isOverHud(x: number, y: number): boolean {
       return y < TOP_BAND || y > app.renderer.height - bottomBandHeight();
@@ -201,16 +216,16 @@ export const startBattleView: StartBattleView = async (root, opts) => {
     const detachDrag = bindDragEvents(canvas, window, {
       down: (e) => {
         if (blocked() || isOverHud(e.offsetX, e.offsetY)) return;
-        dragging = true;
-        dragStart = { x: e.clientX, y: e.clientY, camX: cam.x, camY: cam.y };
+        const p = stripPoint(e);
+        gesture.down(e.pointerId, p.x, p.y, cam);
       },
       move: (e) => {
-        if (blocked() || !dragging) return;
-        const dx = (e.clientX - dragStart.x) / cam.zoom;
-        const dy = (e.clientY - dragStart.y) / cam.zoom;
-        cam = clampCamera({ x: dragStart.camX - dx, y: dragStart.camY - dy, zoom: cam.zoom }, camOpts());
+        if (blocked() || !gesture.active) return;
+        const p = stripPoint(e);
+        const next = gesture.move(e.pointerId, p.x, p.y, camOpts());
+        if (next) { cam = next; userMovedCamera = true; }
       },
-      end: () => { dragging = false; },
+      end: (e) => { if (e) gesture.up(e.pointerId, cam); else gesture.reset(); },
     });
     cleanups.push(detachDrag);
     const onWheel = (e: WheelEvent): void => {
@@ -218,6 +233,7 @@ export const startBattleView: StartBattleView = async (root, opts) => {
       e.preventDefault();
       const zoom = clampZoom(cam.zoom * (e.deltaY < 0 ? 1.1 : 0.9), camOpts());
       cam = clampCamera({ ...cam, zoom }, camOpts());
+      userMovedCamera = true;
     };
     canvas.addEventListener('wheel', onWheel, { passive: false });
     cleanups.push(() => canvas.removeEventListener('wheel', onWheel));

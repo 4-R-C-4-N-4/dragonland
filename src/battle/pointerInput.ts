@@ -2,11 +2,11 @@
 export function bindDragEvents(
   canvas: EventTarget,
   windowTarget: EventTarget,
-  callbacks: { down(event: PointerEvent): void; move(event: PointerEvent): void; end(): void },
+  callbacks: { down(event: PointerEvent): void; move(event: PointerEvent): void; end(event?: PointerEvent): void },
 ): () => void {
   const down: EventListener = (event) => callbacks.down(event as PointerEvent);
   const move: EventListener = (event) => callbacks.move(event as PointerEvent);
-  const end: EventListener = () => callbacks.end();
+  const end: EventListener = (event) => callbacks.end(event as PointerEvent);
   canvas.addEventListener('pointerdown', down);
   canvas.addEventListener('lostpointercapture', end);
   windowTarget.addEventListener('pointermove', move);

@@ -239,3 +239,32 @@ it('shows Quit battle only with an opt-in callback and keeps its hit area respon
   expect(onQuit).toHaveBeenCalledTimes(3);
   hud.root.destroy({ children: true });
 });
+
+it('sizes every phone control to its layout rect, drops key hints and shortens Quit', () => {
+  const { hud, world } = fixture(vi.fn());
+  for (const [width, height] of [[390, 664], [320, 640], [1280, 800], [360, 720]]) {
+    hud.layout(width!, height!); hud.update(world, [0]);
+    const layout = getHudLayout(width!, height!);
+    const rectangles = [...layout.cards, ...Object.values(layout.buttons)];
+    const targets = hud.root.children.filter((c) => c.eventMode === 'static');
+    expect(targets).toHaveLength(rectangles.length);
+    for (const r of rectangles) {
+      const target = targets.find((c) => c.x === r.x && c.y === r.y);
+      expect(target).toBeDefined();
+      expect(target!.hitArea!.contains(r.width, r.height)).toBe(true);
+      expect(target!.hitArea!.contains(r.width + 1, r.height)).toBe(false);
+    }
+    const advance = button(hud.root, 'Advance');
+    const hint = advance.children.find((c) => c instanceof Text && c.text === 'Q')!;
+    expect(hint.visible).toBe(!layout.narrow);
+    expect(texts(hud.root)).toContain(layout.narrow ? 'Quit' : 'Quit battle');
+    const bars = (hud as unknown as { generalHp: { w: number }[] }).generalHp;
+    expect(bars[0]!.w).toBeLessThanOrEqual(layout.generals[0].width - 38);
+    const card = (hud as unknown as { squadCards: { bar: { w: number } }[] }).squadCards[0]!;
+    expect(card.bar.w).toBeLessThan(layout.cards[0]!.width);
+  }
+  setPaused(world, true);
+  hud.layout(390, 664); hud.update(world, [0]);
+  expect(texts(hud.root).some((t) => t.startsWith('Tap squads'))).toBe(true);
+  hud.root.destroy({ children: true });
+});
