@@ -125,7 +125,8 @@ export type WorldEvent =
 export type WarAction =
   | { type: 'leaveGarrison'; division: DivisionId; general: GeneralRecordId }
   | { type: 'joinDivision'; division: DivisionId; general: GeneralRecordId }
-  | { type: 'adopt'; faction: FactionId; captive: GeneralRecordId; division: DivisionId };
+  | { type: 'adopt'; faction: FactionId; captive: GeneralRecordId; division: DivisionId }
+  | { type: 'promote'; faction: FactionId; troop: string };
 
 export interface RecordedWorldTurn {
   turn: number;
