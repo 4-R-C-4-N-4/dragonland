@@ -17,6 +17,7 @@ const WarActionSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('leaveGarrison'), division: Id, general: Id }),
   z.object({ type: z.literal('joinDivision'), division: Id, general: Id }),
   z.object({ type: z.literal('adopt'), faction: Id, captive: Id, division: Id }),
+  z.object({ type: z.literal('promote'), faction: Id, troop: Id }),
 ]);
 
 export const GeneralRecordSchema = z.object({

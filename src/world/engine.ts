@@ -3,6 +3,7 @@ import worldConstants from '../../data/world-constants.json';
 import { resolveTurn } from './turn';
 import { joinDivision, leaveAsGarrison } from './garrison';
 import { adoptCaptive } from './adopt';
+import { promoteVeteran } from './promote';
 import type { ClassId, GeneralId } from '../data/schemas';
 import { getRunConfig } from '../run/config';
 import { uniqueName } from '../data/names';
@@ -164,7 +165,8 @@ export function replayWar(data: BuiltWorldData, setup: WarSetup, turnLog: import
     for (const action of record.actions ?? []) {
       if (action.type === 'leaveGarrison') leaveAsGarrison(war, action.division, action.general);
       else if (action.type === 'joinDivision') joinDivision(war, action.division, action.general);
-      else adoptCaptive(war, action.faction, action.captive, action.division);
+      else if (action.type === 'adopt') adoptCaptive(war, action.faction, action.captive, action.division);
+      else promoteVeteran(war, action.faction, action.troop);
     }
     for (const order of record.orders) issueOrder(war, order);
     resolveTurn(war);

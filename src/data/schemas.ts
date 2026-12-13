@@ -363,6 +363,8 @@ export const WorldConstantsSchema = z.object({
   LOSE_WITHOUT_CASTLES: z.boolean(),
   /** HP fraction an adopted (formerly captured) general returns with. */
   ADOPTED_HP_FRAC: z.number().gt(0).max(1),
+  /** Troops a veteran promoted at the muster can lead. */
+  PROMOTED_CAPACITY: z.number().int().positive(),
 }).refine(c => Math.abs(c.CAPTURE_WEIGHT + c.INJURE_WEIGHT + c.KILL_WEIGHT - 1) <= 1e-9,
   'CAPTURE_WEIGHT, INJURE_WEIGHT and KILL_WEIGHT must sum to 1')
   .refine(c => c.GARRISON_CAP > c.MAX_DIVISION_GENERALS,

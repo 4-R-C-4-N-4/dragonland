@@ -2,6 +2,12 @@
 
 ## MVP3 — the full game (branch `mvp3`)
 
+### Muster promotions and whole-war difficulty probe (branch `muster-promotions`)
+
+- MVP3 merged to `main` as `772d249` (PR #3). Pages still deploys from pushes to `mvp3`; switching `pages.yml` to `main` is a one-line edit this session could not push (workflow files need extra GitHub permission).
+- **Promotion (D35).** The weekly muster now lists veterans who have earned a general's rank, with Promote buttons, beside prisoners to adopt. It opens when there is either; once open it stays open after the last adoption or promotion. Engine: `promotionCandidates` / `promoteVeteran` (`src/world/promote.ts`) on top of the existing `promoteTroop`; refuses illegal promotions without change, records a `promote` action that saves and replays. 5 new tests; 774 tests / 100 files, typecheck and build pass. jsdom smoke (not in the repo): muster shows the veteran, Promote saves a new general into the division, Resume returns to orders. No real browser here, so layout is unchecked.
+- **Difficulty after week 1, measured.** `npx tsx tools/warRun.ts 45 12` plays 45 whole wars (3 per hero), both factions on the strategic AI, battles AI vs AI, the stand-in player never retreating, adopting every captive and promoting every veteran. Result: **45/45 won, median 13 turns (range 6-20), every war over by week 3; the stand-in player won all 270 skirmishes it fought.** End of week 1: 1.4 castles, 3.6 player generals, 2.3 rival generals standing, 167 player troops. 39 captives adopted, 0 veterans promoted (wars end long before anyone reaches 12 wins). The rival is not a threat after the opening; tuning is a design call and was not changed.
+
 ### Whole-app visual / communication redesign
 
 - Direction: **the war table at night**, documented in `docs/DESIGN.md`. Bundled

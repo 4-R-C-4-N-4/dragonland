@@ -6,7 +6,7 @@ import type { StartBattleView } from '../../battle/types';
 import type { GeneralRecord } from '../../world/types';
 import { campaignBattlePerspective, playerSideOf } from './battlePerspective';
 import {
-  adoptCaptive, applyWildResult, buildWorldData, cancelOrder, clearWar, completeAdmin, issueOrder, loadWar, rawWorldData,
+  adoptCaptive, promoteVeteran, promotionCandidates, applyWildResult, buildWorldData, cancelOrder, clearWar, completeAdmin, issueOrder, loadWar, rawWorldData,
   resolveTurn, resumeTurn, saveWar, wildBattleSetup, WILD_SEARCHER_SIDE,
   type BuiltWorldData, type StorageLike, type War, type WorldOrder,
 } from '../../world';
@@ -97,6 +97,8 @@ export function mountCampaign(root: HTMLElement, opts: CampaignOptions): Campaig
   let epoch = 0;
   // Map selection survives the remount that follows every turn.
   let mapSelection: WorldMapSelection | undefined;
+  // The week whose muster is on screen; see renderAdmin.
+  let musterOpenFor: number | null = null;
   // Shown once after a fight; the result is already saved, so a reload simply skips it.
   let aftermath: Aftermath | null = null;
 
@@ -627,12 +629,17 @@ export function mountCampaign(root: HTMLElement, opts: CampaignOptions): Campaig
   function renderAdmin(): void {
     if (!war) return;
     const player = war.factions.find(f => f.id === playerId)!;
-    // The muster is only for adopting prisoners; with none, it would be a screen to click past.
-    if (!player.captives.length) { completeAdmin(war); commit(); return; }
+    const veterans = promotionCandidates(war, playerId);
+    // The muster is for adopting prisoners and promoting veterans; with neither, it would be a screen to click past.
+    // Once open it stays open, so the last adoption or promotion does not whisk the player away.
+    if (!player.captives.length && !veterans.length && musterOpenFor !== war.week) { completeAdmin(war); commit(); return; }
+    musterOpenFor = war.week;
     setArt(worldmapArt);
-    const box = panel(`Week ${war.week} · muster`, 'Your prisoners', [
-      'A general you captured can join you. They fight as themselves, keep the troops they still have, and arrive wounded. The muster costs no turn.',
-    ], true);
+    const lede: string[] = [];
+    if (player.captives.length) lede.push('A general you captured can join you. They fight as themselves, keep the troops they still have, and arrive wounded.');
+    if (veterans.length) lede.push('A veteran who has won enough battles can be promoted to lead troops of their own. They leave the ranks and join their division as a general.');
+    lede.push('The muster costs no turn.');
+    const box = panel(`Week ${war.week} · muster`, player.captives.length ? (veterans.length ? 'Prisoners and veterans' : 'Your prisoners') : veterans.length ? 'Veterans ready to lead' : 'Your generals', lede, true);
     const hero = war.generals.find(g => g.isHero);
     const heroDivision = war.divisions.find(d => hero && d.generals.includes(hero.id))?.id ?? null;
     const target = adoptionTarget(war, playerId, heroDivision);
@@ -650,7 +657,34 @@ export function mountCampaign(root: HTMLElement, opts: CampaignOptions): Campaig
       cell.append(generalCard(g, { tone: 'foe', mp: false, note: into ? `Joins ${divisionName(war, into)}.` : target.division === null ? target.reason : undefined }), b);
       prisoners.append(cell);
     }
-    box.append(prisoners, el('h2', undefined, 'Your generals'));
+    if (player.captives.length) box.append(el('h2', undefined, 'Prisoners'), prisoners);
+    if (veterans.length) {
+      const ranks = el('div', 'dl-campaign__roster');
+      for (const v of veterans) {
+        const profile = data.generals.find(p => p.unitId === v.unitId);
+        if (!profile) continue;
+        const division = v.division ? war.divisions.find(d => d.id === v.division) : undefined;
+        const preview: GeneralRecord = {
+          id: v.troopId, name: v.troopName, generalId: profile.id, factionId: playerId, isHero: false,
+          level: 1, xp: 0, hp: profile.hp, maxHp: profile.hp, capacity: world.constants.PROMOTED_CAPACITY,
+          troops: [], injuredTurns: 0, nodeId: division?.atNode ?? '',
+        };
+        const holder = war.generals.find(g => g.id === v.holder);
+        const note = division
+          ? `Serving under ${holder?.name ?? 'a general'}. Joins ${divisionName(war, division)} and can lead ${world.constants.PROMOTED_CAPACITY} troops.`
+          : v.reason;
+        const cell = el('div', 'dl-campaign__choices');
+        const b = button(`Promote ${v.troopName}`, () => {
+          try { promoteVeteran(war!, playerId, v.troopId); saveWar(storage, war!); render(); }
+          catch (error) { box.append(errorLine(error)); }
+        });
+        b.disabled = !division;
+        cell.append(generalCard(preview, { tone: 'own', mp: false, troops: false, chips: [chip('Veteran', { tone: 'ember' })], note }), b);
+        ranks.append(cell);
+      }
+      box.append(el('h2', undefined, 'Veterans'), ranks);
+    }
+    box.append(el('h2', undefined, 'Your generals'));
     const roster = el('div', 'dl-campaign__roster');
     for (const g of war.generals.filter(x => x.factionId === playerId)) {
       const captor = war.factions.find(f => f.id !== playerId && f.captives.includes(g.id));

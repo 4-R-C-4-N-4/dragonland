@@ -7,5 +7,6 @@ export { retreatNode } from './movement';
 export { searchOutcome, wildEncounter, applyWildVictory, wildBattleSetup, applyWildResult, wildLeaderFor, WILD_SEARCHER_SIDE, type SearchOutcome, type WildSelection } from './search';
 export { leaveAsGarrison, joinDivision, garrisonAt } from './garrison';
 export { adoptCaptive } from './adopt';
+export { promoteVeteran, promotionCandidates, type PromotionCandidate } from './promote';
 export { WAR_KEY, loadWar, saveWar, clearWar, validateWar, toSnapshot, fromSnapshot, type LoadedWar, type StorageLike } from './storage';
 export { WarSnapshotSchema, type WarSnapshot } from './schema';
