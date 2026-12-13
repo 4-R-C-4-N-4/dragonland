@@ -98,3 +98,6 @@
     grid-template-columns: 1fr;
   }
 }
+
+/* Phones: no long-press image callout or text selection while dragging the battlefield. */
+.dl-battle-root canvas { touch-action: none; -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }

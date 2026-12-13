@@ -1,8 +1,9 @@
-import { Application } from 'pixi.js';
+import { Application, Container } from 'pixi.js';
 import type { Division, WorldOrder, War } from '../../world/types';
 import { queuedOrders } from '../../world/engine';
 import { musterOf } from '../../world/muster';
-import { drawWorldMap, loadWorldMapArt } from '../../render/worldMap';
+import { drawWorldMap, loadWorldMapArt, worldMapNaturalWidth, worldMapPositions } from '../../render/worldMap';
+import { MapPan, centerMapPan, clampMapPan } from './mapPan';
 import {
   actionBlocker, adjacentNodeIds, adoptionTarget, castleLossEndsWar, defaultDivision, divisionName, enemyForce, garrisonStatus, nodeSummary, orderIntent, orderLabel,
   turnReport, undefendedCastles,
@@ -132,9 +133,53 @@ export async function mountWorldMap(root: HTMLElement, options: WorldMapOptions)
       selectedNode = id; selectedDivision = null; changed();
     }
 
-    const view = () => ({ factionId, selectedNode, selectedDivision, targets: targets(), orders: ownOrders(), onNode: clickNode, onDivision: selectDivision });
+    // On a phone (the one-column layout) the map keeps its own shape and pans sideways instead of
+    // squeezing to the screen. A press that turned into a drag is not also a tap on a place.
+    const phoneLayout = window.matchMedia?.('(max-width: 760px)');
+    const pan = new MapPan();
+    const mapLayer = new Container();
+    app.stage.addChild(mapLayer);
+    let drawW = 0, focusedAtW = 0;
+    const tapNode = (id: string) => { if (!pan.dragged) clickNode(id); };
+    const tapDivision = (id: string) => { if (!pan.dragged) selectDivision(id); };
+    const view = () => ({ factionId, selectedNode, selectedDivision, targets: targets(), orders: ownOrders(), onNode: tapNode, onDivision: tapDivision });
     let pulses: { alpha: number }[] = [];
-    const redraw = () => { pulses = drawWorldMap(app.stage, war, view(), app.renderer.width, app.renderer.height); };
+    const placePan = () => {
+      const vw = app.renderer.width;
+      pan.x = clampMapPan(pan.x, vw, drawW);
+      mapLayer.x = pan.x;
+      canvasWrap.classList.toggle('is-more-left', pan.x < 0);
+      canvasWrap.classList.toggle('is-more-right', pan.x > vw - drawW);
+    };
+    const redraw = () => {
+      const vw = app.renderer.width, vh = app.renderer.height;
+      drawW = phoneLayout?.matches ? Math.max(vw, worldMapNaturalWidth(war, vh)) : vw;
+      pulses = drawWorldMap(mapLayer, war, view(), drawW, vh);
+      // First draw at a size starts on the selected place (the hero's division at the start).
+      if (focusedAtW !== drawW) {
+        focusedAtW = drawW;
+        const focus = selectedNode ? worldMapPositions(war, drawW, vh).get(selectedNode) : undefined;
+        pan.x = focus ? centerMapPan(focus.x, vw, drawW) : 0;
+      }
+      placePan();
+    };
+    const canvas = app.canvas;
+    // Sideways drags pan the map; up-and-down still scrolls the page.
+    canvas.style.touchAction = 'pan-y';
+    const onDown = (e: PointerEvent) => pan.down(e.pointerId, e.clientX);
+    const onMove = (e: PointerEvent) => { if (pan.move(e.pointerId, e.clientX, app.renderer.width, drawW)) placePan(); };
+    const onUp = (e: PointerEvent) => pan.up(e.pointerId);
+    const onCancel = () => pan.up();
+    canvas.addEventListener('pointerdown', onDown);
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+    window.addEventListener('pointercancel', onCancel);
+    cleanups.push(() => {
+      canvas.removeEventListener('pointerdown', onDown);
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+      window.removeEventListener('pointercancel', onCancel);
+    });
     // Places the selected division can march to breathe, so the next move is easy to spot.
     if (!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
       const pulse = () => { const a = 0.6 + 0.4 * Math.sin(performance.now() / 260); for (const p of pulses) p.alpha = a; };

@@ -45,6 +45,25 @@ export function fitCamera(opts: CameraClampOpts): Camera {
 }
 
 /**
+ * Phone framing: fill the strip's height (never past 1:1) so the wide field stays at its own
+ * shape and runs off the sides, starting on the player's (left) edge. Drag pans the rest.
+ */
+export function coverCamera(opts: CameraClampOpts): Camera {
+  const zoom = clampZoom(Math.min(1, opts.viewportH / opts.fieldH), opts);
+  return clampCamera({ x: opts.viewportW / 2 / zoom, y: opts.fieldH / 2, zoom }, opts);
+}
+
+/**
+ * Zoom to `zoom` while the projected point under viewport point (sx, sy) stays put. Used for
+ * pinch, where the fingers' midpoint is the anchor.
+ */
+export function zoomAt(cam: Camera, zoom: number, sx: number, sy: number, opts: CameraClampOpts): Camera {
+  const z = clampZoom(zoom, opts);
+  const [wx, wy] = screenToWorld(sx, sy, cam, opts.viewportW, opts.viewportH);
+  return clampCamera({ x: wx - (sx - opts.viewportW / 2) / z, y: wy - (sy - opts.viewportH / 2) / z, zoom: z }, opts);
+}
+
+/**
  * Duel framing in projected space: centre between the two generals and zoom in up to 2x, but
  * never so far that either leaves the view (half-viewport margin around their gap).
  */

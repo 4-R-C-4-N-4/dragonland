@@ -24,6 +24,8 @@ export interface HudCallbacks {
 const FONT = '"Barlow Condensed", "Arial Narrow", system-ui, sans-serif';
 const DISPLAY_FONT = 'Cinzel, Georgia, serif';
 const MIN_TOUCH = 40;
+const PAUSE_HINT_KEYS = 'SPACE resume · 1–4 select · Q/W/E orders · R/T/Y direct/far/near flank · disposition locked';
+const PAUSE_HINT_TOUCH = 'Tap squads, then an order · drag to look around · Pause again to resume';
 
 interface Bar {
   bg: Graphics;
@@ -40,6 +42,15 @@ function makeBar(w: number, h: number, color: number): Bar {
   const wrap = { bg, fg, w, h, lastFrac: -1, lastColor: -1 };
   setBar(wrap, 1, color);
   return wrap;
+}
+
+/** Resize a bar in place (the HUD layout changes its width with the screen). */
+function setBarWidth(bar: Bar, w: number): void {
+  if (bar.w === w) return;
+  bar.w = w;
+  bar.bg.clear().roundRect(0, 0, w, bar.h, 1).fill({ color: 0x05070a, alpha: 0.85 });
+  bar.lastFrac = -1;
+  setBar(bar, 1, bar.lastColor);
 }
 
 function setBar(bar: Bar, frac: number, color: number): void {
@@ -125,8 +136,22 @@ class Button {
     this.root.position.set(x, y);
   }
 
+  /** Resize to a layout rect; key hints only show where there is a keyboard-sized layout. */
+  setSize(w: number, h: number, showHint: boolean): void {
+    if (this.hint) this.hint.visible = showHint;
+    if (this.w === w && this.h === h) return;
+    this.w = w;
+    this.h = h;
+    this.label.position.set(w / 2, h / 2);
+    fitText(this.label, w - 8);
+    hitArea(this.root, w, h);
+    this.redraw();
+  }
+
   setLabel(text: string): void {
-    if (this.label.text !== text) this.label.text = text;
+    if (this.label.text === text) return;
+    this.label.text = text;
+    fitText(this.label, this.w - 8);
   }
 
   tick(): void {
@@ -290,7 +315,7 @@ export class Hud {
     const txt = new Text({ text: 'PAUSED — issue orders', style: { fill: 0xffffff, fontSize: 30, fontWeight: 'bold', fontFamily: FONT } });
     txt.anchor.set(0.5);
     const hint = new Text({
-      text: 'SPACE resume · 1–4 select · Q/W/E orders · R/T/Y direct/far/near flank · disposition locked',
+      text: PAUSE_HINT_KEYS,
       style: { fill: 0xcccccc, fontSize: 16, fontFamily: FONT },
     });
     hint.anchor.set(0.5);
@@ -340,9 +365,16 @@ export class Hud {
       this.layoutGeneral(root, side as 0 | 1);
     });
     const buttons = { ...this.cmdButtons, ...this.approachButtons, pause: this.pauseBtn, speed: this.speedBtn, special: this.specialBtn };
-    if (this.quitBtn) this.quitBtn.setPosition(layout.buttons.quit.x, layout.buttons.quit.y);
+    const hints = !layout.narrow;
+    if (this.quitBtn) {
+      const q = layout.buttons.quit;
+      this.quitBtn.setLabel(layout.narrow ? 'Quit' : 'Quit battle');
+      this.quitBtn.setSize(q.width, q.height, hints);
+      this.quitBtn.setPosition(q.x, q.y);
+    }
     for (const key of Object.keys(buttons) as (keyof typeof buttons)[]) {
       const r = layout.buttons[key];
+      buttons[key].setSize(r.width, r.height, hints);
       buttons[key].setPosition(r.x, r.y);
     }
     this.squadCards.forEach((c, i) => {
@@ -354,6 +386,8 @@ export class Hud {
     });
     this.orderHeading.position.set(layout.orderHeading.x, layout.orderHeading.y);
     this.approachHeading.position.set(layout.approachHeading.x, layout.approachHeading.y);
+    fitText(this.orderHeading, layout.orderHeading.width);
+    fitText(this.approachHeading, layout.approachHeading.width);
     this.detailTitle.position.set(layout.detail.x, layout.detail.y);
     this.detailIntent.position.set(layout.detail.x, layout.detail.y + 22);
 
@@ -363,17 +397,26 @@ export class Hud {
     this._pauseDim.rect(0, this.topH, width, fieldHeight).fill({ color: 0x000000, alpha: 0.45 });
     this._pauseTxt.position.set(width / 2, fieldCenterY - 14);
     this._pauseHint.position.set(width / 2, fieldCenterY + 20);
+    this._pauseHint.text = layout.narrow ? PAUSE_HINT_TOUCH : PAUSE_HINT_KEYS;
     fitText(this._pauseHint, width - 32);
-    for (const label of this.generalLabel) fitText(label, 210);
+    fitText(this._pauseTxt, width - 24);
+    const textW = Math.min(210, layout.generals[0].width - 42);
+    for (const label of this.generalLabel) fitText(label, textW);
   }
 
   private layoutGeneral(c: Container, side: 0 | 1): void {
     const labelX = 38;
+    // 120px bars with "hp/max" beside them; on a phone the bars span the strip and the numbers
+    // move up beside the level.
+    const narrow = this.geometry!.narrow;
+    const barW = narrow ? Math.max(24, this.geometry!.generals[side].width - labelX - 4) : 120;
+    setBarWidth(this.generalHp[side], barW);
+    setBarWidth(this.generalMp[side], barW);
     this.generalLabel[side].position.set(labelX, 1);
     this.generalLevel[side].position.set(labelX, 16);
     this.generalHp[side].bg.position.set(labelX, 30);
     this.generalHp[side].fg.position.set(labelX, 30);
-    this.generalHpLabel[side].position.set(labelX + 122, 31);
+    this.generalHpLabel[side].position.set(narrow ? labelX + 40 : labelX + 122, narrow ? 17 : 31);
     this.generalMp[side].bg.position.set(labelX, 54);
     this.generalMp[side].fg.position.set(labelX, 54);
     this.generalMpLabel[side].position.set(labelX, 41);
@@ -411,7 +454,10 @@ export class Hud {
       if (this.generalHpLabel[s].text !== hpStr) this.generalHpLabel[s].text = hpStr;
       const mpState = fullMp ? 'FULL' : world.phase === 'deploy' ? 'Waiting' : world.phase === 'result' ? 'Ended' : world.paused ? 'Paused' : 'Recharging';
       const mpStr = `MP ${fullMp ? Math.round(g.maxMp) : Math.floor(g.mp)}/${Math.round(g.maxMp)} · ${mpState}`;
-      if (this.generalMpLabel[s].text !== mpStr) this.generalMpLabel[s].text = mpStr;
+      if (this.generalMpLabel[s].text !== mpStr) {
+        this.generalMpLabel[s].text = mpStr;
+        fitText(this.generalMpLabel[s], this.geometry!.generals[s].width - 42);
+      }
       const lvlStr = `Lv.${g.def.level ?? 1}`;
       if (this.generalLevel[s].text !== lvlStr) this.generalLevel[s].text = lvlStr;
     }
@@ -460,10 +506,14 @@ export class Hud {
       c.command.text = commandLabel(intent.command);
       c.approach.position.set(32, 58);
       c.approach.text = approachLabel(intent.approach);
-      c.bar.bg.position.set(14, compact ? 30 : 82);
-      c.bar.fg.position.set(14, compact ? 30 : 82);
+      // Phone cards are short and wide: the strength bar and count sit beside the name row.
+      const narrow = this.geometry!.narrow;
+      const barX = narrow ? 32 : 14, barY = narrow ? 31 : compact ? 30 : 82;
+      setBarWidth(c.bar, narrow ? Math.max(30, r.width - barX - 52) : Math.min(118, r.width - 24));
+      c.bar.bg.position.set(barX, barY);
+      c.bar.fg.position.set(barX, barY);
       setBar(c.bar, sq.alive / Math.max(1, sq.total), sq.alive / Math.max(1, sq.total) < 0.3 ? 0xcc4444 : 0x44cc44);
-      c.countLabel.position.set(14, compact ? 40 : 92);
+      c.countLabel.position.set(narrow ? barX + c.bar.w + 6 : 14, narrow ? 27 : compact ? 40 : 92);
       c.countLabel.text = `${sq.alive}/${sq.total}`;
     });
 
@@ -475,7 +525,9 @@ export class Hud {
     const disposition = consensus(squads.map((s) => s.disposition === 'fierce' ? 'Fierce' : s.disposition === 'guard' ? 'Guard' : 'Mixed'), 'Mixed dispositions');
     const pending = intents.some((i) => i.pending) ? (world.paused ? ' · Pending on resume' : ' · Pending next tick') : '';
     setNameText(this.detailTitle, selection, this.geometry!.detail.width, ` · Disposition: ${disposition} (fixed)`);
+    this.detailIntent.scale.set(1);
     this.detailIntent.text = `Order: ${consensus(intents.map((i) => commandLabel(i.command)), 'Mixed orders')} · Approach: ${consensus(intents.map((i) => approachLabel(i.approach)), 'Mixed approaches')}${pending}`;
+    fitText(this.detailIntent, this.geometry!.detail.width);
     for (const cmd of ['advance', 'hold', 'fallBack'] as const) {
       this.cmdButtons[cmd].setActive(intents.length > 0 && intents.every((i) => i.command === cmd));
     }

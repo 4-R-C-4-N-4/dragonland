@@ -2,6 +2,12 @@
 
 ## MVP3 — the full game (branch `mvp3`)
 
+### Phone play: pan across the battle and world map (branch `phone-pan`)
+
+- **Battle (D36).** Below 800px wide the HUD uses phone rows sized to the screen (tested 320 to 799 wide), and the camera fills the field's height and starts on the player's side; drag pans, pinch zooms (`src/battle/cameraGesture.ts`, `coverCamera` / `zoomAt` in `camera.ts`). Canvas `touch-action: none` stops page scroll/zoom during drags. Desktop layouts and framing are unchanged.
+- **World map.** In the one-column layout the map is drawn at its own shape (`worldMapNaturalWidth`), centred on the selected place, and pans sideways; a drag never counts as a tap on a place (`src/ui/world/mapPan.ts`).
+- 18 new tests; 792 tests / 103 files, typecheck and build pass. No browser or phone here, so the look and the touch feel are unchecked on a real device; landscape phones (under ~600px tall) still leave little room for the field.
+
 ### Muster promotions and whole-war difficulty probe (branch `muster-promotions`)
 
 - MVP3 merged to `main` as `772d249` (PR #3). Pages still deploys from pushes to `mvp3`; switching `pages.yml` to `main` is a one-line edit this session could not push (workflow files need extra GitHub permission).

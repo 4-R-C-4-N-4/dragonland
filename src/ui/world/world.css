@@ -3,6 +3,12 @@
 .dl-world-map__stage { display: grid; grid-template-rows: minmax(0, 1fr) auto; min-width: 0; min-height: 0; gap: 6px; }
 .dl-world-map__canvas { --_cut: 14px; --_edge: var(--dl-line-hot); --_fill: #0b0d12; min-width: 0; min-height: 0; overflow: hidden; }
 .dl-world-map__canvas canvas { display: block; width: 100%; height: 100%; }
+/* On a phone the map is wider than the screen: a soft shade marks the side that has more map. */
+.dl-world-map__canvas { position: relative; }
+.dl-world-map__canvas::before, .dl-world-map__canvas::after { content: ''; position: absolute; top: 0; bottom: 0; width: 26px; pointer-events: none; opacity: 0; transition: opacity 160ms; }
+.dl-world-map__canvas::before { left: 0; background: linear-gradient(90deg, rgba(5, 7, 10, 0.7), transparent); }
+.dl-world-map__canvas::after { right: 0; background: linear-gradient(270deg, rgba(5, 7, 10, 0.7), transparent); }
+.dl-world-map__canvas.is-more-left::before, .dl-world-map__canvas.is-more-right::after { opacity: 1; }
 
 .dl-world-map__legend { display: flex; flex-wrap: wrap; align-items: center; gap: 3px 14px; padding: 4px 10px; font: 500 12px var(--dl-font-label); letter-spacing: 0.08em; text-transform: uppercase; color: var(--dl-text-dim); background: var(--dl-ink-1); box-shadow: inset 0 0 0 1px var(--dl-line); }
 .dl-world-map__legend-item { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }

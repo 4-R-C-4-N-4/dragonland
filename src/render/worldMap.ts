@@ -43,6 +43,28 @@ function drawShape(g: Graphics, kind: WorldNode['kind'], x: number, y: number): 
   }
 }
 
+// Names sit above nodes and banners below, so leave room on every side but no wide right gutter.
+const MARGIN_LEFT = 48, MARGIN_X = 96, MARGIN_TOP = 38, MARGIN_Y = 86;
+
+function nodeBounds(war: War): { minX: number; maxX: number; minY: number; maxY: number } {
+  return war.nodes.reduce((b, n) => ({ minX: Math.min(b.minX, n.x), maxX: Math.max(b.maxX, n.x), minY: Math.min(b.minY, n.y), maxY: Math.max(b.maxY, n.y) }), { minX: Infinity, maxX: -Infinity, minY: Infinity, maxY: -Infinity });
+}
+
+/** Where each node is drawn on a map of this size (the layout stretches to fill it). */
+export function worldMapPositions(war: War, width: number, height: number): Map<string, { x: number; y: number }> {
+  const bounds = nodeBounds(war);
+  const sx = (x: number) => MARGIN_LEFT + (x - bounds.minX) / Math.max(1, bounds.maxX - bounds.minX) * Math.max(1, width - MARGIN_X);
+  const sy = (y: number) => MARGIN_TOP + (y - bounds.minY) / Math.max(1, bounds.maxY - bounds.minY) * Math.max(1, height - MARGIN_Y);
+  return new Map(war.nodes.map(n => [n.id, { x: sx(n.x), y: sy(n.y) }]));
+}
+
+/** Width at which a map this tall keeps the authored layout's own shape (no sideways squash). */
+export function worldMapNaturalWidth(war: War, height: number): number {
+  const b = nodeBounds(war);
+  const aspect = Math.max(1, b.maxX - b.minX) / Math.max(1, b.maxY - b.minY);
+  return Math.round(Math.max(1, height - MARGIN_Y) * aspect + MARGIN_X);
+}
+
 /**
  * Draws the authored world layout; callers own the Pixi application lifecycle. Returns the
  * march-target rings so the caller can pulse them.
@@ -64,12 +86,8 @@ export function drawWorldMap(stage: Container, war: War, view: WorldMapView, wid
     // Dim the plate a little so nodes, banners and orders read first.
     root.addChild(new Graphics().rect(0, 0, width, height).fill({ color: 0x05070a, alpha: 0.26 }));
   }
-  const bounds = war.nodes.reduce((b, n) => ({ minX: Math.min(b.minX, n.x), maxX: Math.max(b.maxX, n.x), minY: Math.min(b.minY, n.y), maxY: Math.max(b.maxY, n.y) }), { minX: Infinity, maxX: -Infinity, minY: Infinity, maxY: -Infinity });
-  // Names sit above nodes and banners below, so leave room on every side but no wide right gutter.
-  const sx = (x: number) => 48 + (x - bounds.minX) / Math.max(1, bounds.maxX - bounds.minX) * Math.max(1, width - 96);
-  const sy = (y: number) => 38 + (y - bounds.minY) / Math.max(1, bounds.maxY - bounds.minY) * Math.max(1, height - 86);
   const compact = width < 640;
-  const positions = new Map(war.nodes.map(n => [n.id, { x: sx(n.x), y: sy(n.y) }]));
+  const positions = worldMapPositions(war, width, height);
   const division = war.divisions.find(d => d.id === view.selectedDivision);
 
   const routes = new Graphics();
