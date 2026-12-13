@@ -14,3 +14,8 @@
 .dl-game-menu__danger { color: #ff9a9c !important; }
 .dl-game-menu__confirm { display: grid; gap: 6px; padding: 8px 10px; font-size: 13.5px; background: rgba(234, 75, 80, 0.14); border-left: 3px solid var(--dl-foe); }
 .dl-game-menu__confirm button { text-align: center; }
+/* Phone battles: the HUD's top band is full width, so the menu sits just below it, over the
+   corner of the field, instead of covering the enemy general's name. */
+@media (max-width: 799px) {
+  body:has(.dl-battle-root, .dl-campaign__battle) .dl-game-menu { top: 74px; right: 8px; }
+}
