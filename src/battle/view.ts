@@ -1,7 +1,8 @@
 // Battle view entry point (implementation.md §2.9-2.11, contract in src/battle/types.ts).
-import { Application, Graphics } from 'pixi.js';
+import { Application, Graphics, Sprite } from 'pixi.js';
 import { createBattle, issueCommand, issueApproach, fireSpecial, setPaused } from '../sim';
 import type { BattleView, BattleViewOptions, StartBattleView } from './types';
+import { loadBiomePlate, fitPlate } from '../render/biomePlate';
 import { createAiController } from '../ai/policy';
 import { startLoop } from './loop';
 import { Battlefield } from '../render/battlefield';
@@ -11,10 +12,13 @@ import { Selection } from './selection';
 import { bindDragEvents } from './pointerInput';
 import { attachInput } from './input';
 import { createQuitDialog } from './quitDialog';
-import { fitCamera, clampCamera, clampZoom } from './camera';
+import { fitCamera, clampCamera, clampZoom, duelCamera } from './camera';
 import type { Camera } from './camera';
 import { resolveBattleColors } from '../render/colorUi';
 import { DEFAULT_PLAYER_COLOR, DEFAULT_ENEMY_COLOR } from '../data/colors';
+
+/** Battle speed chosen last (F / speed button), carried into the next battle this session. */
+let lastSpeed: 1 | 2 = 1;
 
 export const startBattleView: StartBattleView = async (root, opts) => {
   const { data, setup, labels, onFinished } = opts;
@@ -56,8 +60,25 @@ export const startBattleView: StartBattleView = async (root, opts) => {
     }
   });
   try {
-    await app.init({ resizeTo: root, antialias: true, background: '#1a2a1a' });
+    await app.init({ resizeTo: root, antialias: true, background: '#0b0d12' });
+    // The HUD draws text on the canvas: load the theme faces first or it falls back to a system font.
+    try { if (typeof document !== 'undefined' && document.fonts) await Promise.all([document.fonts.load('700 15px "Barlow Condensed"'), document.fonts.load('900 44px Cinzel')]); } catch { /* keep the fallback */ }
+    // Block, not inline: an inline canvas adds line-height below itself and overflows its host.
+    app.canvas.style.display = 'block';
     root.appendChild(app.canvas);
+
+    // Biome backdrop sits behind the field. Decoration only: failure is ignored.
+    let plate: Sprite | null = null;
+    if (opts.biome) {
+      const texture = await loadBiomePlate(opts.biome);
+      if (destroyed) throw new Error('Battle view destroyed during startup');
+      if (texture) {
+        plate = new Sprite(texture);
+        app.stage.addChild(plate);
+        fitPlate(plate, texture, app.renderer.width, app.renderer.height);
+        cleanups.push(() => { plate?.destroy(); plate = null; });
+      }
+    }
 
     const battlefield = new Battlefield(app.renderer, data, data.constants.FIELD_W, data.constants.FIELD_H, sideColors);
     cleanups.push(() => battlefield.destroy());
@@ -124,6 +145,7 @@ export const startBattleView: StartBattleView = async (root, opts) => {
         const next = loopHandle.getSpeed() === 1 ? 2 : 1;
         loopHandle.setSpeed(next);
         hud.setSpeedLabel(next);
+        lastSpeed = next;
       },
     });
     app.stage.addChild(hud.root);
@@ -207,6 +229,8 @@ export const startBattleView: StartBattleView = async (root, opts) => {
         if (blocked()) return;
         const next = loopHandle.getSpeed() === 1 ? 2 : 1;
         loopHandle.setSpeed(next);
+        hud.setSpeedLabel(next);
+        lastSpeed = next;
       },
     });
 
@@ -226,6 +250,7 @@ export const startBattleView: StartBattleView = async (root, opts) => {
         const vw = app.renderer.width;
         const vh = app.renderer.height;
         if (vw !== cameraViewportW || vh !== cameraViewportH) recomputeCamera();
+        if (plate) fitPlate(plate, plate.texture, vw, vh);
         redrawVignette(vw, vh);
         battlefield.render(w, cam, alpha, vw, vh, elapsedS, selection.selectedSlots());
         battlefield.world2screen.position.y += camYOffset;
@@ -237,9 +262,7 @@ export const startBattleView: StartBattleView = async (root, opts) => {
           const gR = w.ents.x[w.generals[1].entity]!;
           const left = projectGround(battlefield.projection, gL, w.ents.y[w.generals[0].entity]!);
           const right = projectGround(battlefield.projection, gR, w.ents.y[w.generals[1].entity]!);
-          const midX = (left[0] + right[0]) / 2;
-          const midY = (left[1] + right[1]) / 2;
-          cam = clampCamera({ x: midX, y: midY, zoom: Math.min(2, camOpts().maxZoom) }, camOpts());
+          cam = duelCamera([left[0], left[1]], [right[0], right[1]], camOpts());
         }
 
         if (w.result && resultShownAt === null) {
@@ -251,6 +274,8 @@ export const startBattleView: StartBattleView = async (root, opts) => {
         }
       },
     });
+    // Keep the speed the player last chose for the next battle in this session.
+    if (lastSpeed === 2) { loopHandle.setSpeed(2); hud.setSpeedLabel(2); }
 
     cleanups.push(() => loopHandle.stop());
     return { destroy };

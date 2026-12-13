@@ -1,0 +1,53 @@
+{
+  "scope": "isolated interactive map widget, not integrated campaign",
+  "base": "28f6c2a",
+  "sourceFingerprint": "6a329d29c0d611b92e91e5a4a4a6b9f12e3adff732b390a685d7cb0508e4cfa1",
+  "files": [
+    "src/render/worldMap.ts",
+    "src/ui/world/index.ts",
+    "src/ui/world/world.css",
+    "src/ui/world/presentation.ts",
+    "tests/ui/worldMap.test.ts"
+  ],
+  "viewportChecks": [
+    {
+      "width": 800,
+      "height": 600,
+      "endVisible": true,
+      "noHorizontalOverflow": true,
+      "errors": []
+    },
+    {
+      "width": 1024,
+      "height": 768,
+      "endVisible": true,
+      "noHorizontalOverflow": true,
+      "errors": []
+    },
+    {
+      "width": 1280,
+      "height": 800,
+      "endVisible": true,
+      "noHorizontalOverflow": true,
+      "errors": []
+    }
+  ],
+  "verified": [
+    "real Pixi canvas node pointer selection",
+    "real keyboard Enter Hold callback",
+    "native select ArrowDown and Enter March callback to adjacent Reedhaven",
+    "phase battle disables order buttons",
+    "removing owned division clears stale order selection",
+    "destroy twice removes fixture canvas and section",
+    "right-edge Nightspire label clipping observed, fixed, visually rechecked at800x600",
+    "node-switch regression observed enabled stale army controls under Nightspire; shared canvas/DOM selectNode fix now clears selection and disables controls, verified in browser"
+  ],
+  "errorsObserved": [],
+  "limitations": [
+    "no campaign assembly or save checks",
+    "no GPU-memory/performance claim",
+    "viewport images before label fix are historical; map-800x600-label-fixed.png is corrected"
+  ],
+  "evidenceDir": "/home/ivy/.hermes/cache/scratch/mvp3-map-browser",
+  "qaServer": "5188 stopped after verification"
+}

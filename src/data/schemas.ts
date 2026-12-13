@@ -51,6 +51,10 @@ export const ConstantsSchema = z.object({
   DEPLOY_COUNTDOWN_S: z.number().nonnegative(),
   DUEL_CADENCE_S: z.number().positive(),
   DUEL_MAX_ROUNDS: z.number().int().positive(),
+  /** Longest the generals walk toward each other before duel blows start regardless. */
+  DUEL_APPROACH_MAX_S: z.number().nonnegative(),
+  /** Generals close for a duel at this multiple of their move speed, so it starts within seconds. */
+  DUEL_APPROACH_SPEED_MULT: z.number().positive(),
   ROSTER_SIZE: z.number().int().positive(),
   /** Demo/testing: 1 = the builder recruits fresh named troops whenever a composition needs more than the roster has. 0 = scarce roster. */
   ROSTER_AUTO_RECRUIT: z.number().int().min(0).max(1),
@@ -288,3 +292,81 @@ export const LoadoutSchema = z.object({
   color: HexColorSchema.optional(),
 });
 export type Loadout = z.infer<typeof LoadoutSchema>;
+
+export const BiomeSchema = z.enum(['plains', 'forest', 'mountain', 'swamp', 'ruins', 'settled']);
+export const WorldNodeSchema = z.object({
+  id: z.string().min(1),
+  kind: z.enum(['castle', 'town', 'village', 'lair']),
+  biome: BiomeSchema,
+  name: z.string().min(1),
+  x: z.number().finite(),
+  y: z.number().finite(),
+  owner: z.string().min(1).nullable(),
+  supplyPerWeek: z.number().int().nonnegative(),
+  incomePerTurn: z.number().int().nonnegative(),
+  garrisonCap: z.number().int().nonnegative(),
+});
+export const WorldRouteSchema = z.object({
+  id: z.string().min(1),
+  from: z.string().min(1),
+  to: z.string().min(1),
+}).refine((r) => r.from !== r.to, 'route endpoints must differ');
+export const WorldFactionSchema = z.object({
+  id: z.string().min(1),
+  name: z.string().min(1),
+  isPlayer: z.boolean(),
+  personality: z.enum(['aggressive', 'defensive', 'opportunist']),
+  classes: z.array(ClassIdSchema).min(1),
+});
+/** Wild species a Search order can find, per biome, with relative weights.
+ * Tables may be omitted in standalone schema fixtures; buildWorldData validates wild tables.
+ */
+export const BiomeTableSchema = z.partialRecord(BiomeSchema, z.array(z.object({
+  unitId: z.string().min(1),
+  weight: z.number().positive(),
+  count: z.number().int().positive(),
+})));
+export const WorldDataSchema = z.object({
+  nodes: z.array(WorldNodeSchema),
+  routes: z.array(WorldRouteSchema),
+  factions: z.array(WorldFactionSchema),
+  biomes: BiomeTableSchema,
+});
+export type WorldData = z.infer<typeof WorldDataSchema>;
+
+export const WorldConstantsSchema = z.object({
+  TURNS_PER_WEEK: z.number().int().positive(),
+  HEAL_HP_PER_REST_FRAC: z.number().min(0).max(1),
+  RESUPPLY_TROOPS_PER_REST: z.number().int().nonnegative(),
+  CAPTURE_WEIGHT: z.number().min(0).max(1),
+  INJURE_WEIGHT: z.number().min(0).max(1),
+  KILL_WEIGHT: z.number().min(0).max(1),
+  GARRISON_CAP: z.number().int().positive(),
+  MAX_DIVISION_GENERALS: z.number().int().positive(),
+  SEARCH_CHANCE_LAIR: z.number().min(0).max(1),
+  SEARCH_CHANCE_WILD: z.number().min(0).max(1),
+  INJURY_TURNS: z.number().int().nonnegative(),
+  STARTING_GOLD: z.number().int().nonnegative(),
+  /** Troops each rival general starts with and can lead. */
+  STARTING_CAPACITY: z.number().int().positive(),
+  /** Troops any player general can command in one skirmish. */
+  PLAYER_STARTING_CAPACITY: z.number().int().positive(),
+  /** Campaign opening: six stage-1 lines, shared across three generals. Separate from Skirmish. */
+  PLAYER_STARTING_TROOPS_PER_LINE: z.number().int().positive(),
+  /** Generals the rival faction starts with. */
+  RIVAL_GENERALS: z.number().int().positive(),
+  /** Rival generals sent into the field on turn 1, by personality; the rest garrison the castle. */
+  RIVAL_OPENING_FIELD: z.object({ aggressive: z.number().int().nonnegative(), opportunist: z.number().int().nonnegative(), defensive: z.number().int().nonnegative() }),
+  /** Rival opening field generals march in divisions of this size, so a solo hero meets them one at a time. */
+  RIVAL_OPENING_DIVISION_SIZE: z.number().int().positive(),
+  /** When false the war is lost only when the hero falls; a solo hero cannot garrison a castle. */
+  LOSE_WITHOUT_CASTLES: z.boolean(),
+  /** HP fraction an adopted (formerly captured) general returns with. */
+  ADOPTED_HP_FRAC: z.number().gt(0).max(1),
+}).refine(c => Math.abs(c.CAPTURE_WEIGHT + c.INJURE_WEIGHT + c.KILL_WEIGHT - 1) <= 1e-9,
+  'CAPTURE_WEIGHT, INJURE_WEIGHT and KILL_WEIGHT must sum to 1')
+  .refine(c => c.GARRISON_CAP > c.MAX_DIVISION_GENERALS,
+    'GARRISON_CAP must exceed MAX_DIVISION_GENERALS')
+  .refine(c => Object.values(c.RIVAL_OPENING_FIELD).every(n => n <= c.RIVAL_GENERALS && n <= c.MAX_DIVISION_GENERALS),
+    'RIVAL_OPENING_FIELD must fit RIVAL_GENERALS and one division');
+export type WorldConstants = z.infer<typeof WorldConstantsSchema>;

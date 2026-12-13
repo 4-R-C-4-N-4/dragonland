@@ -1,6 +1,178 @@
 # Progress
 
-Branch: `mvp2`. Current parent gate: `npm run check` (tsc + vitest, 492 tests) and `npm run build`. Node 22. Mainline readiness: `docs/mainline-readiness.md`. Earlier milestone measurements below are historical.
+## MVP3 — the full game (branch `mvp3`)
+
+### Whole-app visual / communication redesign
+
+- Direction: **the war table at night**, documented in `docs/DESIGN.md`. Bundled
+  Cinzel / Barlow faces (OFL licenses included), ink surfaces, ember primary
+  actions, green friendly and red enemy states; shared sprite portraits,
+  general cards, HP/MP meters and class/status chips.
+- Redesigned campaign title, hero picker, map/status/orders, battle choice,
+  troop preparation, loading, prisoners/muster and victory/defeat screens.
+  Skirmish and Sandbox inherit the same typography, controls and surfaces;
+  Sandbox no longer forces a 900px-wide page on a narrow device.
+- Map objective names the castle to take; forces split total/marching/stationed;
+  current order and idle consequences are explicit. Orders scroll separately
+  from a persistent End turn footer. March targets pulse unless reduced motion
+  is requested. The hero's true current/max HP remains visible.
+- A saved, already-applied skirmish result now gets an aftermath screen before
+  Continue: casualties, defeated-general fate, retreat/capture and next step.
+  Reload skips the transient screen without applying the result twice.
+- Tactical HUD uses the shared palette/label face, larger text, blue MP,
+  amber selection and stronger duel/result banners. Transparent terrain retained.
+- Verification: 769 tests / 99 files and typecheck pass; production build passes
+  with the existing large-chunk warning. Browser evidence and limits are in
+  `docs/qa/ui-redesign.md`. Campaign fixture was played through a real tactical
+  result, Continue, second-general choice and reload with an unchanged save.
+- Published to Pages from `mvp3` after Ivy played and approved it. Existing
+  150-troop new-war rule, character identities, HP/MP persistence and save schema
+  are unchanged. Portrait-phone tactical controls remain outside the existing
+  800x600 battle viewport contract; use desktop or landscape for battles.
+
+
+### Current opening army correction
+
+New wars start with **150 shared troops**, three same-class generals holding
+50 each before preparation. Campaign count is configured independently of the
+60-troop Skirmish demo by `PLAYER_STARTING_TROOPS_PER_LINE: 25` in
+`data/world-constants.json` (six starting species). Leaving one opening general
+as a garrison leaves 100 marching and 50 stationed, not 40 and 20.
+Existing saves keep their actual troops; this does not overwrite an ongoing war.
+Historical entries below describing a 60-troop campaign opening are superseded.
+
+### General HP between skirmishes
+
+A wounded general's next skirmish used its current HP as its maximum, so the HUD
+showed a full bar (e.g. 900/900) and in-battle heals were capped there. That
+looked like a heal between skirmishes. Battle setups now carry `startHp`
+separately: the sim starts at current HP with the true maximum (900/1500), for
+both sides and for wild fights. Browser-checked across two skirmishes of one
+encounter (`hp-carry-smoke.mjs` in the Playwright scratch dir).
+
+Contract: `docs/mvp3.md`. Phase 1-2 task plan: `docs/plans/mvp3-phase1-world-core.md`.
+
+MVP2 is merged to `main` as `cac3773` (PR #2). MVP3 adds the war layer: overworld navigation, sequenced general-vs-general battles, general promotion, weekly admin and a full campaign. MVP2's 8-battle run is retained as Skirmish Campaign so nothing regresses.
+
+Decided with Ivy: castle garrison 7 vs attacking division 5 (tighter than Dragon Force's 10v5, so castles matter but still change hands); the overworld is **turn-based** — one node per turn, every node action costs a turn, enemies move simultaneously; losing or retreating returns a division to its previous node.
+
+Opening decisions are locked: hero + two generals share **100 troops**, default 34/33/33, customizable within command capacity. Remaining defaults accepted; no blocking design questions.
+
+### Demo status — `daa1103`
+
+The connected war campaign is now the default mode; `?mode=war` selects it explicitly. New war opens the 15-hero picker and a shared 100-troop allocation, then the overworld. Skirmish and Sandbox remain available.
+
+- Campaign controller connects setup, map orders, simultaneous enemy actions, battle selection, the real tactical battle view, weekly muster and terminal screens.
+- Garrison controls let an officer stay behind at a friendly castle/town or rejoin a division. Browser play verified that leaving a defender at Dawnkeep causes a real assault instead of an uncontested castle loss.
+- Fixed two browser-discovered integration defects: setup was hidden by the no-war guard, and the map collapsed inside the campaign flex layout.
+- Six generated plates are integrated: parchment overworld plus plains, forest, mountain, swamp and ruins battlefield backgrounds. Raw PNGs are retained in Git LFS; `tools/processBackgrounds.py` creates the web assets. Settled nodes use plains. Failed artwork loads retain a plain background.
+- Verification: `npm run check` passes 667 tests across 82 files; production build and whitespace checks pass. Build retains a large-chunk warning. Browser checks covered setup, map orders, AI advance, garrisoning, real battle launch with backdrop, and map save/reload with unchanged turn/gold.
+- Fixed campaign attacker-side control after the Warg/Dragon report: sequencing uses defender-first sides but the tactical view controls side 0. The campaign now presents the player's side first and maps winner, HP and both casualty partitions back before applying results. Browser fixture confirms an attacking Warg appears on the controlled left side against the enemy Dragon; real simulator-to-strategic application tests cover both orientations. Current gate: 670 tests/typecheck and production build pass.
+- Limits: browser battle completion and return to map are not yet verified (the browser session failed during the first attempt). A complete winning war, weekly muster and wild recruitment still need hands-on QA. Muster is currently read-only apart from resuming the war: promotion/captive-recruitment proposals are not exposed. Difficulty is not calibrated. The opaque tactical field also obscures much of the backdrop.
+
+Demo: run the Vite app and open `?mode=war`. Before marching away from Dawnkeep, select the division and leave one general to hold the castle. Each End turn resolves enemy orders too.
+
+### Overworld UX pass — `7e1c9f1` (plan `docs/plans/mvp3-overworld-ux.md`)
+
+Driven by hands-on play that found the map hard to read and slow to command (kind-coloured nodes, raw division ids, invisible orders, no turn report, silent empty-castle losses).
+
+- Nodes are coloured by owner and shaped by kind, with a legend under the map. The hero's division is selected by default; clicking a gold-ringed neighbour queues a march, drawn as an arrow, shown on the banner and in the sidebar with Cancel. Every map action also has a sidebar button (keyboard reachable). Search/Rest explain when they would be wasted instead of greying out silently.
+- End turn warns when a castle would end the turn with no garrison and no staying division, offers a one-click garrison, and asks to confirm. Towns are not guarded.
+- After each turn the sidebar lists what you saw: own moves, captures, searches, recovery, a new week, and enemy movement only where an endpoint is currently visible (moves into fog name the origin only). The report is in-memory; a reloaded save shows none.
+- Map size depends only on the viewport; the page does not scroll at 1280×800. Selection survives the remount after each turn.
+- Engine: `queuedOrders` (copies) and `cancelOrder` (same phase rules as `issueOrder`). `src/world` stays pure.
+- Verification: `npm run check` **692 tests**, typecheck, build and `git diff --check` pass. Real browser at 1280×800, 1024×768 and 800×600: default selection, map-click march + arrow, Cancel, keyboard march/cancel with focus kept, undefended confirm and one-click garrison, report after End turn (including an enemy sighting), selection kept across turns, no page overflow.
+- **Still unverified: battle completion → return to map.** In this agent browser the tab dies mid-battle in both War and Skirmish mode (Skirmish has an older passing smoke), so it looks environmental, not a campaign defect, but it is not proven either way. A headless probe drove the same controller sequence through a real simulated skirmish (1003 ticks) and the result applied cleanly. Needs a hands-on check on a real GPU.
+- Independent spec review PASS. Quality review REQUEST_CHANGES, all confirmed by probe and fixed: the map badge and sidebar called injured garrison generals defenders although the engine lets an enemy walk past them (now `garrisonStatus` splits defenders from "not defending", matching `hasGarrison`); render imported from ui (`nodeTone` moved to `src/render/worldTone.ts`); focus fallback could land on End turn; no escape for short wide windows. 693 tests/build pass.
+- **Engine finding, not changed here:** generals left in a *town* never fight. `captureUndefended` and `detectEncounters` only consider castle garrisons, so an enemy walking into a town takes it and the stationed general stays in an enemy-owned town. The UI now says so instead of promising a defence. Needs a design call (towns defend like castles, or towns cannot hold generals).
+
+### Opening force — `dddab7d`
+
+- 150 starting troops (was 100); each player general leads up to 70 (`PLAYER_STARTING_CAPACITY`), rivals keep 50. Default split 50/50/50.
+- Headless first-skirmish probe, 5 heroes × 8 seeds, AI on both sides: hero wins 0/40 at the old 34 troops, 4/40 at an even 50, 40/40 with 70.
+- Side bias and squad overflow: resolved in the next section.
+
+### Battle fairness — side bias and squad limit
+
+- **Squad limit.** Campaign and wild fights made one squad per species (up to 9) while formations have 4 slots; extra squads wrapped onto occupied slots and stacked. `src/world/squads.ts` now builds at most `MAX_SQUADS` squads (species kept together, extras joining the same line, undersized squads folded), and `createBattle` rejects any side with more squads than formation slots.
+- **Side bias in the core sim**, found with exact-mirror fights (identical army on both sides, 200 seeds). Before: the stock `even` loadout gave side 0 73%. Causes fixed: troops were packed toward +x on both sides, so a squad's first-listed units stood at the back on side 0 and the front on side 1; deaths applied mid-tick, so whoever was processed first won even trades (now applied together at end of tick); body-overlap resolution always swept side 0 first (now alternates); same-tick general deaths always went to side 1 and duel ties used `seed % 2` (both now a seeded draw, DECISIONS D13). Retarget phase was tested and had no effect, so it is unchanged.
+- After: stock mirrors 55.5 / 51 / 51.5 / 49.5 / 49.5 / 52.5% side 0 (`even`, `mixed-host`, `human-legion`, `beast-horde`, `beast-wall`, `human-skirmish`; 200 runs each, both sides AI). Campaign-army mirrors over 80 distinct wars: 40/80 and 45/80.
+- Opening fight, 80 distinct wars: hero with 50 troops wins 22/80 attacking and 20/80 with the sim sides swapped (side-neutral now). With 70 troops it wins 80/80. The 50-vs-50 deficit is matchup and numbers, not bias.
+- An earlier probe reported campaign mirrors at 5/40; that probe reused 8 battles 5 times (the rival army and battle seed depend only on the war seed). Disregard those numbers.
+- **Committed balance reports are now historical:** `docs/qa/mp-special-balance.md`, `special-balance-*.json`, `release-diagnostics.*` and `field-distance-baseline.json` were generated on the pre-fix engine. Regenerate before using them for tuning.
+- Gate: 708 tests, typecheck, build, `git diff --check`. Browser: a campaign skirmish launches with 4 squads and 4 control cards.
+
+### Duel and battle layout
+
+- Duels open with the generals wherever the fight left them, often 900-1300 apart on a 1600 field (9 of 30 opening fights). The sim never moved them and the camera zoomed 2x on the empty midpoint, so the duel screen looked blank. Generals now walk together at `DUEL_APPROACH_SPEED_MULT` x move speed (cap `DUEL_APPROACH_MAX_S`) before blows start, and `duelCamera` frames both until they meet. The blow sequence is unchanged; only its start is delayed.
+- Campaign battles overflowed the window (inline canvas line-height inside a flex child), giving both scrollbars. The battle host is now fixed to the viewport like Skirmish's, and the battle canvas is `display: block` for every host.
+- `battle.html?duel=1` opens straight into a duel for visual checks. Browser: generals visible from duel start and fighting in the middle; no page overflow at 1280x800, 1024x768, 800x600. Gate: 716 tests, build.
+
+### Rest refills losses; MP carries over (plan `docs/plans/mvp3-rest-and-mp.md`, D34)
+
+- Rest refills a division's losses up to its muster (castle stock 60/week, town 30), heals 25%, refills MP. Previously 6 troops per general per rest from 20/10 a week.
+- Generals keep MP between battles (new wars start full); battle setups carry `startMp`, snapshots `generalMp` (perspective-swapped), clash and wild results store it.
+- "Hero charges slower": not a bug. Both sides use the same rate formula; specials differ (Shepherd 16 s is the fastest, Warg 19 s, Paladin 20 s).
+- Map sidebar: each general's MP; troops header shows the muster when below it. Prepare screen shows MP.
+- Gate: 752 tests, build. Browser: sidebar text checked; a full rest-after-loss loop not played in the browser.
+
+### Class-mate generals, troop pools and fight preparation (plan `docs/plans/mvp3-troop-pools.md`)
+
+- Start: hero + the other two generals of its class (Warg → Dragon, Eagle), one division, sharing the 60-troop demo army. Troops belong to the division (or castle garrison); generals keep their class. Supersedes the solo start below (D33).
+- Preparation screen before every fight the player takes part in (general clashes, assaults, wild packs): enemy army as far as the rules reveal it (attacker sees the committed defender's troops by species), the Skirmish planner (counts per species, four squads with dispositions, formation, Auto-arrange) capped at the general's command. Back returns to the general choice.
+- Engine: `fightPool`, `validateArmy`/`applyArmy`/`armySide` in `src/world/army.ts`; `commitDefender/commitAttacker/wildBattleSetup` take an optional plan; results keep benched troops and give XP only to deployed survivors; skirmishes record each general's full roster for the result check.
+- Map sidebar shows the division's troops by species and each general's command limit.
+- Measured (`tools/warOpening.ts`, player fielding the default plan): 59/60 opening encounters won against single rival generals; 0/60 against pairs when the hero fights every round with the same troops (the probe does not rotate generals; players can).
+- Independent spec+quality review of dd17738..0a0d1e1: APPROVED (741 tests; probes confirmed no capacity overflow and UI/engine plan checks agree).
+- A beaten general's unfought (benched) troops return to the generals who remain in its pool; a fallen general still in its division keeps its troops in the pool (`returnBenched`, 311406c).
+- Browser: Warg war starts with Warg, Dragon, Eagle and a shared pool of 60; the map shows the pool; a road clash reached the prepare screen with the defender's army shown, a trimmed plan (54 of 60, fierce vanguard) launched with exactly those squads under Fenira the Dragon. Battle completion still unverified in this browser: the headless SwiftShader tab disconnects mid-battle (twice more on 2026-11-08, at 1280×800 and 900×640), as it did before this work. Gate: 741 tests, build.
+
+### Solo-hero start, adoption and the hunt-star picker (plan `docs/plans/mvp3-solo-start.md`)
+
+- War opens with the hero alone and the demo's starting army (hero class + partner, 60 troops); no split screen. Rival: 6 generals of 50, opening field force in single-general divisions, the rest garrisoning Nightspire. Defeat is hero death only by default (D30-D32).
+- Captured rivals appear under **Prisoners** on the map sidebar and in the weekly muster, with Adopt (joins the selected division, else the first with room; keeps surviving troops; returns at 25% HP). The turn report names who you captured. Battle choice screen shows who the enemy sent or still has.
+- New-war screen: the hunt star. Classes on a pentagon ordered so each quarry is two points away (star lines) and each starting ally adjacent (ring); selecting a hero lights quarry (green), nemesis (red) and ally (gold) and states the 25% effect, starting army and special. Arrow keys move between heroes, Enter goes to the name field.
+- Measured (AI both sides): hero alone vs one rival general won 59/60 opening encounters, capturing in 35/60; against the old 2-general stack it won 0/60, which is why the rival opens in singles.
+- Mechanics tests that need the old shape use `tests/helpers/war.ts` `legacyOpening`; the shipped opening is covered by `createWar.test.ts`.
+- Browser: picker at 1280x800, 1024x768 (no overlaps, no overflow) and 800x600 (stacks, vertical scroll); keyboard selection; war start with a solo hero; Prisoners panel and Adopt (persisted across reload, using a save edited to hold a captive, since live battles crash the test browser). Gate: 724 tests, build.
+- Review (APPROVED) found replay drift: garrison changes and adoptions happened outside the turn log, so `replayWar` silently rebuilt a different war. They are now recorded per turn (`RecordedWorldTurn.actions`, persisted) and replayed; an adoption whose capture came from a battle makes replay throw instead of diverging, since battles are not re-fought. The start screen and `createWar` now share `startingArmyPlan`. Opening figures are reproducible with `tools/warOpening.ts`. Gate: 727 tests, build.
+- Known gaps: a player general captured by the rival has no way back (no rescue/exchange), and nothing yet lets a captive found a new division.
+- Open: rivals never send garrison generals back into the field (no AI composition yet), so after the opening singles the rival mostly sits in Nightspire; the war start is very easy now and the difficulty curve after week 1 is unmeasured.
+
+### Historical integration milestones (superseded by demo status above)
+
+- Phase 1 data contract: `0e2c72a`, authored 12-node map, 14 routes, validated biome tables and constants; 527 tests at that milestone.
+- Phase 2 headless turn core: `cebedd2`, war creation, order queue, simultaneous movement, encounters, rest/upkeep and completed-turn replay. Parent verified **575 tests**, production build, whitespace and purity checks. Independent probe verified 100 unique starting troops, custom allocation/rejections, order-submission invariance, same-seed equality and 30-turn replay.
+- This is **not yet a playable overworld**. Search currently reports nothing; battle-result sequencing, interrupted-turn completion/replay, strategic AI, map UI, admin UI, war persistence and mode assembly are not integrated. The completed-turn replay test does not prove battle-result replay.
+
+### Active orchestration
+
+Plan: `docs/plans/mvp3-sequence-promotion.md`. Two isolated implementation worktrees, capped at two workers:
+
+- `mvp3-sequence`: **integrated at `295587a`**, independent spec PASS and quality APPROVED; parent **597 tests/build** pass on mvp3 with promotion included. Fifteen sequence regressions cover per-division retreat, seeded defeat outcomes, terminal HP/rosters, idempotency, hero loss and winner continuation. Headless API only; result replay/save/UI and zero-HP rehabilitation remain deferred.
+- `mvp3-turn-continuation`: **integrated at `dcf9026`**. Parent **630 tests/build** pass on mvp3 (twelve continuation tests). Both review findings were **disproven by executed probes, not patched**: the no-player-castle loss already returns before the victory check, and the "skipped" swap capture was a surviving unassigned general legitimately garrisoning the castle. Both behaviours are now locked by new regressions. Battle-result replay, war save schema and biome Search remain open.
+- `mvp3-war-start` (hero selection + 100-troop allocation): **dispatched but produced nothing** — the Codex worker died on an account usage limit (`try again at 9:25 PM`). Worktree is clean; no partial work to recover. Plan `docs/plans/mvp3-war-start.md` is ready to redispatch once quota returns.
+- `mvp3-promotion`: **integrated at `22732cc`** after independent spec PASS and quality APPROVED. Parent reran **582 tests and production build on mvp3**, plus whitespace checks. Ownership-safe pure proposals, above-cap XP eligibility, capacity growth and captive transfer are implemented; seven regressions include promotion-to-captive compatibility. Campaign/admin application remains pending.
+- `mvp3-strategy`: **integrated at `2654bb4`** after spec PASS and quality PASS. Parent **615 tests/build** pass on mvp3 with promotion/sequencing included. Eighteen strategy regressions cover visibility, multi-enemy ordering, hidden-enemy invariance, legal orders and healing/rest eligibility. Personality orders are implemented, but AI composition/admin spending and full-war diagnostics are deferred.
+- `mvp3-map`: **integrated at `fea853a`** after spec/quality confirmation. Parent **618 tests/build** pass on mvp3. Real-browser pointer/keyboard orders, three viewports, phase/stale blocking and double teardown verified. Parent corrected label clipping and a node-switch stale-army-control bug (browser RED then GREEN). Evidence `docs/qa/mvp3-map-browser.json`; temporary server stopped. This is a mountable map widget, not a connected campaign mode.
+
+- `mvp3-search` (biome search + wild recruitment): implemented; parent verified **649 tests/build** in its worktree (12 focused tests). Parent probe over 20,000 seeds confirmed the single-draw weighted roll is statistically correct (hit rate 0.2011 vs authored 0.2; dog 0.617 / raven 0.383 vs weights 0.6 / 0.4). Parent found and fixed two real defects the worker missed: the engine hardcoded `isPlayer` so no other faction could ever search, and wild battle ids collided when two allied divisions searched one node in one turn. Both now have regressions. **Held unmerged — independent review not yet run** (review dispatch was blocked mid-session). Seams still owed by the parent: resolve Search inside `resolveTurn`, and let `sequenceEncounter` accept `cause: 'wild'` with `defender: null`.
+- Accepted behaviour, recorded so it is not re-litigated: a player-owned village keeps its wild biome and stays searchable at the wilderness rate; only castles and towns carry the `settled` biome that never yields. A `settled` search still consumes its draw so the RNG stream stays position-stable.
+- `mvp3-war-start` (hero selection + 100-troop allocation): implemented and committed on its branch at `1a69a71`. Parent verified **642 tests/build**, then ran full real-browser QA: typing, every rejection case (over-capacity, under, over, fractional, negative, blank), hero switching preserving entries, a double click emitting exactly one war with 50/30/20 = 100 troops, consumer-callback failure recovery, three viewports and double teardown. Parent fix: the mounted form duplicated the allocation rules instead of calling `validateWarStart`, so the screen and the validator could drift — now one rule set. Evidence `docs/qa/mvp3-war-start-browser.json`. **Held unmerged, pending review.**
+- `mvp3-search` committed on its branch at `ff0bb06`.
+
+### Parent-built this session
+
+- **War persistence integrated at `90d548f`** (parent-written, not delegated): `src/world/{schema,storage}.ts` plus `tests/world/warStorage.test.ts`. 637 tests/build at that commit. Snapshot carries RNG state, queued orders, weekly supply, arrival paths and any suspended turn frame, so a reload resumes the same war and a played war round-trips to an identical `hashWar`. Topology is deliberately **not** persisted — the map is rebuilt from `data/world.json` and checked against the snapshot, so a tampered save cannot invent routes or retype nodes; only ownership is restored. Nineteen semantically-impossible save classes are rejected while corrupt bytes are preserved. Two of the parent's own tests failed first and were themselves wrong (a forged route cannot survive a round trip; a hand-set level-3 troop is illegal because level 3 evolves the species).
+
+Worker routing: **GPT-6-Luna, low reasoning** (medium for lifecycle-sensitive slices), selected from the available catalog's fast/affordable tier. Sonnet CLI is installed but unauthenticated; Codex Mini was rejected by the account. Codex quota ran out mid-session and later recovered. No credential/config changes. Workers do not push or merge; the parent reruns gates and requires independent spec/quality review before integration.
+
+**Still not playable end to end.** Remaining: wire Search into `resolveTurn` and wild fights into sequencing, the campaign controller joining start → map → battle → admin, the admin screen, mode assembly in `src/main.ts`, headless war diagnostics and map art. Everything integrated so far is verified in isolation, not as a connected game.
+
+
+## Historical MVP2 release notes
+
+Historical branch: `mvp2`. Final pre-merge gate: `npm run check` (tsc + vitest, 492 tests) and `npm run build`. Node 22. Mainline readiness: `docs/mainline-readiness.md`. All milestone measurements and blocker states below are historical; current MVP3 status is above.
 
 ## Release blockers closed
 
@@ -127,6 +299,26 @@ Checklist: `docs/plans/mainline-ux.md` (all findings from the readiness audit ar
 | 5 | Duel + enemy AI + full loop | verified in Chromium | Builder -> commit -> response -> battle -> result -> builder; 77 dead removed from roster (160 -> 83); builder reopens the used loadout sanitized |
 | 6 | Art pass hooks | verified | dropping `assets/sprites/dog.{png,json}` replaced Dog placeholders with no code change (test sheet in `assets/sprites-test/`) |
 | 7 | Tuning support | verified | debug constants panel (applies next battle), reset roster, headless matrix/overrides |
+
+## Browser playtest checkpoint — round 10
+
+- Source checkpoint: `d25d193`; scratch Playwright evidence is under
+  `/home/ivy/.hermes/cache/scratch/pw/s1`, `s2`, and `s3` (not committed).
+- Eagle completed a winning war on turn 28; Devil completed one on turn 17.
+  Each log contains six completed tactical battles and a terminal `OVER won`.
+- Paladin did not finish: its log ends at turn 67, repeatedly resting at
+  Eastgate with 100 troops against a recorded muster of 134. The scripted
+  player uses an uncapped muster-based rest threshold; this is not evidence
+  of an unwinnable campaign or a successful third run. The outer shell's
+  successful exit also does not establish completion of every child run.
+- The build and browser launches were started concurrently, so these runs
+  do not conclusively verify the new weekly rival reformation rule in the
+  browser. Its three focused unit tests pass; final-head browser validation
+  remains open. Future batches must finish building before launching players.
+- Fresh final-head gate: 763 tests across 97 files, typecheck, production
+  build and whitespace checks pass. The existing large-bundle warning remains.
+- The random-seed release was pushed previously; `d25d193` is still local at
+  this checkpoint. Do not describe the rival change as published.
 
 ## Open
 
